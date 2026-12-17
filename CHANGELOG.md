@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `web.Config.Transport`: an optional `http.RoundTripper` used for every
+  `web_fetch` request. Callers can pass a transport whose dialer refuses
+  private, loopback or link-local addresses to guard against SSRF when the
+  model chooses the URL. Nil keeps `http.DefaultTransport`.
 - CLI: an `implement` subagent — a clone of the main agent with the full editing
   toolset (read, `str_replace`/`multi_edit`, bash, batch, todo, web) that carries
   one well-scoped change to completion in its own isolated context and returns a

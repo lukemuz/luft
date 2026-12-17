@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -165,5 +167,43 @@ func TestToolsetRegistersWebFetch(t *testing.T) {
 	// Ensure schema marshals cleanly.
 	if _, err := json.Marshal(ts.Bindings[0].Tool); err != nil {
 		t.Errorf("tool marshal failed: %v", err)
+	}
+}
+
+// roundTripFunc lets a test stand in for the network.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestFetchUsesConfiguredTransport(t *testing.T) {
+	var seen string
+	f := New(Config{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seen = r.URL.String()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"text/plain"}},
+			Body:       io.NopCloser(strings.NewReader("from the custom transport")),
+			Request:    r,
+		}, nil
+	})})
+	out, err := f.handle(context.Background(), fetchInput{URL: "http://example.invalid/page"})
+	if err != nil {
+		t.Fatalf("handle: %v", err)
+	}
+	if seen != "http://example.invalid/page" {
+		t.Errorf("transport not used; saw %q", seen)
+	}
+	if !strings.Contains(out, "from the custom transport") {
+		t.Errorf("expected body from transport, got: %s", out)
+	}
+}
+
+func TestFetchTransportCanRefuse(t *testing.T) {
+	f := New(Config{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("blocked by policy")
+	})})
+	_, err := f.handle(context.Background(), fetchInput{URL: "http://127.0.0.1/"})
+	if err == nil || !strings.Contains(err.Error(), "blocked by policy") {
+		t.Fatalf("expected transport error to surface, got %v", err)
 	}
 }
