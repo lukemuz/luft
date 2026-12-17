@@ -39,6 +39,10 @@ type Config struct {
 	MaxBodyBytes int64
 	MaxRedirects int
 	UserAgent    string
+	// Transport, if non-nil, is used for all fetches. Callers can supply a
+	// transport whose dialer refuses private or loopback addresses to guard
+	// against SSRF. Nil uses http.DefaultTransport.
+	Transport http.RoundTripper
 }
 
 // Fetcher implements the web_fetch tool.
@@ -67,7 +71,8 @@ func New(cfg Config) *Fetcher {
 		ua = defaultUserAgent
 	}
 	client := &http.Client{
-		Timeout: timeout,
+		Timeout:   timeout,
+		Transport: cfg.Transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= maxRedirects {
 				return fmt.Errorf("stopped after %d redirects", maxRedirects)
